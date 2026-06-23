@@ -1,0 +1,595 @@
+import { useState, useCallback } from "react";
+
+const COMPOUNDS = [
+  { id: 1, name: "水素", formula: "H₂", formulaRaw: "H2", hasStar: true },
+  { id: 2, name: "二酸化炭素", formula: "CO₂", formulaRaw: "CO2", hasStar: true },
+  { id: 3, name: "酸素", formula: "O₂", formulaRaw: "O2", hasStar: true },
+  { id: 4, name: "窒素", formula: "N₂", formulaRaw: "N2", hasStar: true },
+  { id: 5, name: "塩素", formula: "Cl₂", formulaRaw: "Cl2", hasStar: true },
+  { id: 6, name: "水", formula: "H₂O", formulaRaw: "H2O", hasStar: true },
+  { id: 7, name: "アンモニア", formula: "NH₃", formulaRaw: "NH3", hasStar: true },
+  { id: 8, name: "塩化水素（塩酸）", formula: "HCl", formulaRaw: "HCl", hasStar: true },
+  { id: 9, name: "炭素", formula: "C", formulaRaw: "C", hasStar: false },
+  { id: 10, name: "硫黄", formula: "S", formulaRaw: "S", hasStar: false },
+  { id: 11, name: "硫化鉄", formula: "FeS", formulaRaw: "FeS", hasStar: false },
+  { id: 12, name: "炭酸水素ナトリウム", formula: "NaHCO₃", formulaRaw: "NaHCO3", hasStar: false },
+  { id: 13, name: "炭酸ナトリウム", formula: "Na₂CO₃", formulaRaw: "Na2CO3", hasStar: false },
+  { id: 14, name: "酸化銀（Ⅰ）", formula: "Ag₂O", formulaRaw: "Ag2O", hasStar: false },
+  { id: 15, name: "水酸化ナトリウム", formula: "NaOH", formulaRaw: "NaOH", hasStar: false },
+  { id: 16, name: "鉄", formula: "Fe", formulaRaw: "Fe", hasStar: false },
+  { id: 17, name: "マグネシウム", formula: "Mg", formulaRaw: "Mg", hasStar: false },
+  { id: 18, name: "アルミニウム", formula: "Al", formulaRaw: "Al", hasStar: false },
+  { id: 19, name: "銀", formula: "Ag", formulaRaw: "Ag", hasStar: false },
+  { id: 20, name: "銅", formula: "Cu", formulaRaw: "Cu", hasStar: false },
+  { id: 21, name: "塩化ナトリウム", formula: "NaCl", formulaRaw: "NaCl", hasStar: false },
+  { id: 22, name: "酸化銅（Ⅱ）", formula: "CuO", formulaRaw: "CuO", hasStar: false },
+  { id: 23, name: "酸化マグネシウム", formula: "MgO", formulaRaw: "MgO", hasStar: false },
+  { id: 24, name: "硫化銅（Ⅱ）", formula: "CuS", formulaRaw: "CuS", hasStar: false },
+  { id: 25, name: "塩化銅（Ⅱ）", formula: "CuCl₂", formulaRaw: "CuCl2", hasStar: false },
+  { id: 26, name: "硫酸", formula: "H₂SO₄", formulaRaw: "H2SO4", hasStar: true },
+  { id: 27, name: "硫酸バリウム", formula: "BaSO₄", formulaRaw: "BaSO4", hasStar: false },
+  { id: 28, name: "水酸化バリウム", formula: "Ba(OH)₂", formulaRaw: "Ba(OH)2", hasStar: false },
+];
+
+const SYMBOL_BUTTONS = [
+  "H","He","Li","Be","B","C","N","O","F","Ne",
+  "Na","Mg","Al","Si","P","S","Cl","Ar","K","Ca",
+  "Fe","Cu","Ag","Ba","(",")",
+  "1","2","3","4","5","6","7","8","9","0",
+  "₁","₂","₃","₄","₅","₆","₇","₈","₉","₀",
+];
+
+const toSubscript = (str) => {
+  return str
+    .replace(/1/g,"₁").replace(/2/g,"₂").replace(/3/g,"₃")
+    .replace(/4/g,"₄").replace(/5/g,"₅").replace(/6/g,"₆")
+    .replace(/7/g,"₇").replace(/8/g,"₈").replace(/9/g,"₉")
+    .replace(/0/g,"₀");
+};
+
+const normalize = (str) => {
+  return str
+    .replace(/₁/g,"1").replace(/₂/g,"2").replace(/₃/g,"3")
+    .replace(/₄/g,"4").replace(/₅/g,"5").replace(/₆/g,"6")
+    .replace(/₇/g,"7").replace(/₈/g,"8").replace(/₉/g,"9")
+    .replace(/₀/g,"0").replace(/\s/g,"");
+};
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export default function App() {
+  const [mode, setMode] = useState(null); // null | "normal" | "retry" | "symbol"
+  const [queue, setQueue] = useState([]);
+  const [current, setCurrent] = useState(0);
+  const [input, setInput] = useState("");
+  const [result, setResult] = useState(null); // null | "correct" | "wrong"
+  const [wrongList, setWrongList] = useState([]);
+  const [finished, setFinished] = useState(false);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [score, setScore] = useState({ correct: 0, wrong: 0 });
+
+  const startMode = useCallback((m) => {
+    const q = m === "retry" ? shuffle(wrongList) : shuffle(COMPOUNDS);
+    setQueue(q);
+    setCurrent(0);
+    setInput("");
+    setResult(null);
+    setFinished(false);
+    setShowAnswer(false);
+    setScore({ correct: 0, wrong: 0 });
+    if (m !== "retry") setWrongList([]);
+    setMode(m);
+  }, [wrongList]);
+
+  const currentCard = queue[current];
+
+  const checkAnswer = () => {
+    const userAns = normalize(input);
+    const correct = currentCard.formulaRaw;
+    if (userAns.toLowerCase() === correct.toLowerCase()) {
+      setResult("correct");
+      setScore(s => ({ ...s, correct: s.correct + 1 }));
+    } else {
+      setResult("wrong");
+      setScore(s => ({ ...s, wrong: s.wrong + 1 }));
+      setWrongList(w => w.find(x => x.id === currentCard.id) ? w : [...w, currentCard]);
+    }
+    setShowAnswer(true);
+  };
+
+  const next = () => {
+    if (current + 1 >= queue.length) {
+      setFinished(true);
+    } else {
+      setCurrent(c => c + 1);
+      setInput("");
+      setResult(null);
+      setShowAnswer(false);
+    }
+  };
+
+  const appendSymbol = (sym) => {
+    setInput(prev => prev + sym);
+  };
+
+  const backspace = () => {
+    setInput(prev => prev.slice(0, -1));
+  };
+
+  // ── HOME ──────────────────────────────────────────────
+  if (!mode) {
+    return (
+      <div style={styles.page}>
+        <div style={styles.card}>
+          <div style={styles.title}>⚗️ 化学式クイズ</div>
+          <div style={styles.subtitle}>身につけよう！化学式！（全28問）</div>
+          <div style={styles.legend}>
+            <span style={styles.star}>★</span>…分子をつくる物質　★なし…分子をつくらない物質
+          </div>
+          <div style={styles.btnGroup}>
+            <button style={styles.btnPrimary} onClick={() => startMode("normal")}>
+              🔀 ランダムで始める
+            </button>
+            <button style={styles.btnSecondary} onClick={() => startMode("symbol")}>
+              🔤 記号で書くモード
+            </button>
+            {wrongList.length > 0 && (
+              <button style={styles.btnRetry} onClick={() => startMode("retry")}>
+                🔁 やり直しモード（{wrongList.length}問）
+              </button>
+            )}
+          </div>
+          {wrongList.length > 0 && (
+            <div style={styles.wrongPreview}>
+              <div style={styles.wrongTitle}>まちがえた問題：</div>
+              <div style={styles.wrongChips}>
+                {wrongList.map(w => (
+                  <span key={w.id} style={styles.chip}>{w.name}</span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ── FINISHED ──────────────────────────────────────────
+  if (finished) {
+    const total = queue.length;
+    const pct = Math.round((score.correct / total) * 100);
+    return (
+      <div style={styles.page}>
+        <div style={styles.card}>
+          <div style={styles.resultEmoji}>{pct === 100 ? "🎉" : pct >= 70 ? "👍" : "📚"}</div>
+          <div style={styles.resultTitle}>
+            {pct === 100 ? "パーフェクト！" : pct >= 70 ? "よくできました！" : "もう一度やってみよう！"}
+          </div>
+          <div style={styles.scoreBox}>
+            <span style={styles.scoreCorrect}>○ {score.correct}</span>
+            <span style={styles.scoreDivider}>/</span>
+            <span style={styles.scoreTotal}>{total}問</span>
+            <span style={styles.scorePct}>（{pct}%）</span>
+          </div>
+          {wrongList.length > 0 && (
+            <div style={styles.wrongPreview}>
+              <div style={styles.wrongTitle}>まちがえた問題：</div>
+              <div style={styles.wrongChips}>
+                {wrongList.map(w => (
+                  <span key={w.id} style={styles.chip}>{w.name} = {w.formula}</span>
+                ))}
+              </div>
+            </div>
+          )}
+          <div style={styles.btnGroup}>
+            <button style={styles.btnPrimary} onClick={() => startMode("normal")}>もう一度（全問）</button>
+            {wrongList.length > 0 && (
+              <button style={styles.btnRetry} onClick={() => startMode("retry")}>
+                🔁 やり直しモード（{wrongList.length}問）
+              </button>
+            )}
+            <button style={styles.btnSecondary} onClick={() => setMode(null)}>トップに戻る</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── QUIZ ──────────────────────────────────────────────
+  const isSymbolMode = mode === "symbol";
+
+  return (
+    <div style={styles.page}>
+      <div style={styles.card}>
+        {/* Header */}
+        <div style={styles.quizHeader}>
+          <button style={styles.backBtn} onClick={() => setMode(null)}>← 戻る</button>
+          <div style={styles.progress}>
+            {current + 1} / {queue.length}
+          </div>
+          <div style={styles.scoreSmall}>
+            <span style={{ color: "#22c55e" }}>○{score.correct}</span>
+            <span style={{ color: "#ef4444", marginLeft: 8 }}>×{score.wrong}</span>
+          </div>
+        </div>
+
+        {/* Progress bar */}
+        <div style={styles.progressBar}>
+          <div style={{ ...styles.progressFill, width: `${((current) / queue.length) * 100}%` }} />
+        </div>
+
+        {/* Question */}
+        <div style={styles.questionBox}>
+          <div style={styles.questionLabel}>化学式を書こう！</div>
+          <div style={styles.questionName}>
+            {currentCard.hasStar && <span style={styles.star}>★</span>}
+            {currentCard.name}
+          </div>
+        </div>
+
+        {/* Answer area */}
+        {isSymbolMode ? (
+          <div style={styles.symbolInput}>
+            <div style={styles.symbolDisplay}>
+              {input || <span style={{ color: "#94a3b8" }}>ここに入力されます</span>}
+            </div>
+            <div style={styles.symbolGrid}>
+              {SYMBOL_BUTTONS.map((sym, i) => (
+                <button key={i} style={styles.symBtn} onClick={() => appendSymbol(sym)}>
+                  {sym}
+                </button>
+              ))}
+              <button style={{ ...styles.symBtn, ...styles.symBtnDel }} onClick={backspace}>⌫</button>
+              <button style={{ ...styles.symBtn, ...styles.symBtnClear }} onClick={() => setInput("")}>C</button>
+            </div>
+          </div>
+        ) : (
+          <input
+            style={styles.textInput}
+            type="text"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter" && !showAnswer && input) checkAnswer(); }}
+            placeholder="例: H2O"
+            autoFocus
+            disabled={showAnswer}
+          />
+        )}
+
+        {/* Feedback */}
+        {showAnswer && (
+          <div style={result === "correct" ? styles.feedbackCorrect : styles.feedbackWrong}>
+            <div style={styles.feedbackIcon}>{result === "correct" ? "○" : "×"}</div>
+            <div>
+              <div style={styles.feedbackLabel}>正解：</div>
+              <div style={styles.feedbackFormula}>{currentCard.formula}</div>
+            </div>
+          </div>
+        )}
+
+        {/* Buttons */}
+        <div style={styles.btnGroup}>
+          {!showAnswer ? (
+            <button
+              style={input ? styles.btnPrimary : styles.btnDisabled}
+              onClick={checkAnswer}
+              disabled={!input}
+            >
+              答え合わせ
+            </button>
+          ) : (
+            <button style={styles.btnPrimary} onClick={next}>
+              {current + 1 >= queue.length ? "結果を見る →" : "次の問題 →"}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const styles = {
+  page: {
+    minHeight: "100vh",
+    background: "linear-gradient(135deg, #1e3a5f 0%, #0f2442 50%, #162032 100%)",
+    display: "flex",
+    alignItems: "flex-start",
+    justifyContent: "center",
+    padding: "20px 12px 40px",
+    fontFamily: "'Hiragino Sans', 'Meiryo', sans-serif",
+  },
+  card: {
+    background: "rgba(255,255,255,0.05)",
+    backdropFilter: "blur(12px)",
+    border: "1px solid rgba(255,255,255,0.12)",
+    borderRadius: 20,
+    padding: "28px 24px",
+    width: "100%",
+    maxWidth: 480,
+    color: "#f0f4ff",
+  },
+  title: {
+    fontSize: 28,
+    fontWeight: 800,
+    textAlign: "center",
+    marginBottom: 6,
+    letterSpacing: 1,
+  },
+  subtitle: {
+    fontSize: 13,
+    textAlign: "center",
+    color: "#94a3b8",
+    marginBottom: 12,
+  },
+  legend: {
+    fontSize: 11,
+    color: "#7dd3fc",
+    textAlign: "center",
+    marginBottom: 24,
+    background: "rgba(125,211,252,0.08)",
+    borderRadius: 8,
+    padding: "6px 10px",
+  },
+  star: {
+    color: "#fbbf24",
+    marginRight: 4,
+  },
+  btnGroup: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+    marginTop: 20,
+  },
+  btnPrimary: {
+    background: "linear-gradient(90deg, #3b82f6, #6366f1)",
+    color: "#fff",
+    border: "none",
+    borderRadius: 12,
+    padding: "14px 20px",
+    fontSize: 16,
+    fontWeight: 700,
+    cursor: "pointer",
+    letterSpacing: 0.5,
+  },
+  btnSecondary: {
+    background: "rgba(255,255,255,0.08)",
+    color: "#e2e8f0",
+    border: "1px solid rgba(255,255,255,0.2)",
+    borderRadius: 12,
+    padding: "13px 20px",
+    fontSize: 15,
+    fontWeight: 600,
+    cursor: "pointer",
+  },
+  btnRetry: {
+    background: "linear-gradient(90deg, #f59e0b, #ef4444)",
+    color: "#fff",
+    border: "none",
+    borderRadius: 12,
+    padding: "14px 20px",
+    fontSize: 16,
+    fontWeight: 700,
+    cursor: "pointer",
+  },
+  btnDisabled: {
+    background: "rgba(255,255,255,0.1)",
+    color: "#64748b",
+    border: "none",
+    borderRadius: 12,
+    padding: "14px 20px",
+    fontSize: 16,
+    fontWeight: 700,
+    cursor: "not-allowed",
+  },
+  wrongPreview: {
+    marginTop: 16,
+    background: "rgba(239,68,68,0.1)",
+    border: "1px solid rgba(239,68,68,0.3)",
+    borderRadius: 12,
+    padding: "12px 14px",
+  },
+  wrongTitle: {
+    fontSize: 12,
+    color: "#fca5a5",
+    marginBottom: 8,
+    fontWeight: 600,
+  },
+  wrongChips: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  chip: {
+    background: "rgba(239,68,68,0.2)",
+    border: "1px solid rgba(239,68,68,0.4)",
+    borderRadius: 20,
+    padding: "3px 10px",
+    fontSize: 12,
+    color: "#fca5a5",
+  },
+  quizHeader: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 10,
+  },
+  backBtn: {
+    background: "transparent",
+    border: "none",
+    color: "#94a3b8",
+    fontSize: 13,
+    cursor: "pointer",
+    padding: "4px 0",
+  },
+  progress: {
+    fontSize: 14,
+    fontWeight: 700,
+    color: "#7dd3fc",
+  },
+  scoreSmall: {
+    fontSize: 13,
+    fontWeight: 700,
+  },
+  progressBar: {
+    height: 5,
+    background: "rgba(255,255,255,0.1)",
+    borderRadius: 99,
+    marginBottom: 24,
+    overflow: "hidden",
+  },
+  progressFill: {
+    height: "100%",
+    background: "linear-gradient(90deg, #3b82f6, #6366f1)",
+    borderRadius: 99,
+    transition: "width 0.4s ease",
+  },
+  questionBox: {
+    textAlign: "center",
+    marginBottom: 24,
+  },
+  questionLabel: {
+    fontSize: 11,
+    color: "#7dd3fc",
+    textTransform: "uppercase",
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  questionName: {
+    fontSize: 32,
+    fontWeight: 800,
+    letterSpacing: 1,
+  },
+  textInput: {
+    width: "100%",
+    background: "rgba(255,255,255,0.08)",
+    border: "2px solid rgba(255,255,255,0.2)",
+    borderRadius: 12,
+    padding: "14px 16px",
+    fontSize: 22,
+    color: "#f0f4ff",
+    textAlign: "center",
+    outline: "none",
+    boxSizing: "border-box",
+    fontFamily: "monospace",
+    letterSpacing: 2,
+  },
+  symbolInput: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  },
+  symbolDisplay: {
+    background: "rgba(255,255,255,0.08)",
+    border: "2px solid rgba(255,255,255,0.2)",
+    borderRadius: 12,
+    padding: "14px 16px",
+    fontSize: 26,
+    textAlign: "center",
+    letterSpacing: 2,
+    fontFamily: "monospace",
+    minHeight: 58,
+    color: "#f0f4ff",
+  },
+  symbolGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(6, 1fr)",
+    gap: 6,
+  },
+  symBtn: {
+    background: "rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.15)",
+    borderRadius: 8,
+    color: "#e2e8f0",
+    fontSize: 13,
+    fontWeight: 600,
+    padding: "8px 4px",
+    cursor: "pointer",
+    fontFamily: "monospace",
+  },
+  symBtnDel: {
+    background: "rgba(239,68,68,0.15)",
+    borderColor: "rgba(239,68,68,0.3)",
+    color: "#fca5a5",
+  },
+  symBtnClear: {
+    background: "rgba(245,158,11,0.15)",
+    borderColor: "rgba(245,158,11,0.3)",
+    color: "#fcd34d",
+  },
+  feedbackCorrect: {
+    display: "flex",
+    alignItems: "center",
+    gap: 16,
+    background: "rgba(34,197,94,0.12)",
+    border: "1px solid rgba(34,197,94,0.35)",
+    borderRadius: 14,
+    padding: "16px 20px",
+    marginTop: 16,
+  },
+  feedbackWrong: {
+    display: "flex",
+    alignItems: "center",
+    gap: 16,
+    background: "rgba(239,68,68,0.12)",
+    border: "1px solid rgba(239,68,68,0.35)",
+    borderRadius: 14,
+    padding: "16px 20px",
+    marginTop: 16,
+  },
+  feedbackIcon: {
+    fontSize: 32,
+    fontWeight: 900,
+    color: "inherit",
+  },
+  feedbackLabel: {
+    fontSize: 11,
+    color: "#94a3b8",
+    marginBottom: 4,
+  },
+  feedbackFormula: {
+    fontSize: 28,
+    fontWeight: 800,
+    fontFamily: "monospace",
+    letterSpacing: 2,
+  },
+  resultEmoji: {
+    fontSize: 60,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  resultTitle: {
+    fontSize: 24,
+    fontWeight: 800,
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  scoreBox: {
+    textAlign: "center",
+    marginBottom: 16,
+    fontSize: 20,
+  },
+  scoreCorrect: {
+    color: "#22c55e",
+    fontWeight: 800,
+    fontSize: 28,
+  },
+  scoreDivider: {
+    color: "#64748b",
+    margin: "0 6px",
+  },
+  scoreTotal: {
+    fontWeight: 700,
+  },
+  scorePct: {
+    color: "#7dd3fc",
+    fontSize: 16,
+    marginLeft: 8,
+  },
+};
